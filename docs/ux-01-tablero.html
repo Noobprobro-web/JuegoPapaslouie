@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Entre Clases · Facilitación R0</title>
+  <style id="styles">
+    * { box-sizing: border-box }
+    body { margin: 0; background: #f4f3ef; color: #20201f; font: 1rem/1.45 system-ui, sans-serif }
+    main { max-width: 58rem; margin: auto; padding: clamp(.75rem, 3vw, 2rem) }
+    h1, h2, p { margin: 0 0 .65rem }
+    h2 { font-size: 1.1rem }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: .75rem }
+    .panel { background: white; border: 1px solid #a7a69f; border-radius: .5rem; padding: .9rem; min-width: 0 }
+    .steps { display: flex; flex-wrap: wrap; gap: .5rem; margin: .65rem 0 }
+    label { display: grid; gap: .25rem; margin-bottom: .5rem }
+    button, select, input { color: inherit; min-height: 44px; min-width: 0; font: inherit }
+    button { background: white; border: 1px solid #494844; border-radius: .35rem; padding: .45rem .7rem; cursor: pointer }
+    .primary { background: #272723; color: white }
+    button:disabled { color: #595954; border-color: #a7a69f; background: #ecebe6; cursor: default }
+    :focus-visible { outline: 3px solid #265673; outline-offset: 2px }
+    [hidden] { display: none }
+    .note { font-size: .95rem }
+    .message { color: #792922; overflow-wrap: anywhere }
+    .readout { font-weight: 600; min-height: 1.5em }
+    .wide { grid-column: 1 / -1 }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Facilitación de R0</h1>
+  <p>Abre el tablero para compartir solo esa ventana. Aplica los cambios después de cada acción usando el cronómetro y el guion de R0.</p>
+  <div class="steps">
+    <button id="open" type="button" class="primary">Abrir tablero</button>
+    <button id="free" type="button">Preparar pasada libre</button>
+    <button id="correction" type="button">Preparar corrección</button>
+  </div>
+  <p id="connection" role="status">Tablero cerrado.</p>
+  <p id="intent" class="readout" role="status">Acción señalada: ninguna.</p>
+  <form id="snapshot">
+    <div class="grid">
+      <section class="panel">
+        <h2>Pedidos</h2>
+        <label>Superficie
+          <select name="phase"><option value="intro">Portada</option><option value="running">Tablero</option><option value="finished">Resultado</option></select>
+        </label>
+        <label>Pedido en fila <select name="queued" class="orders"></select></label>
+        <label>Segundos restantes en fila <input name="queueTime" type="number" min="0" max="24" required></label>
+        <label>Pedido activo <select name="active" class="orders"></select></label>
+        <label>Segundos restantes del activo <input name="activeTime" type="number" min="0" max="24" required></label>
+      </section>
+      <section class="panel">
+        <h2>Estación</h2>
+        <label>Calentador
+          <select name="heater"><option value="">Vacío</option><option value="cooking">Cocinando</option><option value="ready">Listo</option></select>
+        </label>
+        <label>Producto del calentador <select name="heatedFood" class="foods"></select></label>
+        <label>Comida en bandeja <select name="food" class="foods"></select></label>
+        <label>Bebida en bandeja
+          <select name="drink"><option value="">Vacía</option><option>Café</option><option>Jugo</option></select>
+        </label>
+      </section>
+      <section class="panel">
+        <h2>Retroalimentación</h2>
+        <p class="note">Escribe el diagnóstico solo después de una entrega incorrecta. Retíralo cuando se corrija esa casilla o termine la comanda.</p>
+        <label>Mensaje junto a la comida <input name="foodMessage" maxlength="120"></label>
+        <label>Mensaje junto a la bebida <input name="drinkMessage" maxlength="120"></label>
+        <label>Entregados <input type="number" name="delivered" min="0" max="2" required></label>
+        <label>Abandonados <input type="number" name="abandoned" min="0" max="2" required></label>
+      </section>
+    </div>
+    <div class="steps"><button class="primary">Aplicar al tablero</button></div>
+  </form>
+</main>
+
+<template id="participant">
+  <main>
+    <h1>Entre Clases</h1>
+    <section data-view="intro" class="panel">
+      <p>Atiende los pedidos de la fila.</p>
+      <button type="button" data-action="start" class="primary">Empezar turno</button>
+    </section>
+    <div data-view="running" class="grid" hidden>
+      <section class="panel">
+        <h2>Fila · Próximo pedido</h2>
+        <p data-text="queue" class="readout"></p>
+        <button type="button" data-action="take">Tomar pedido</button>
+      </section>
+      <section class="panel">
+        <h2>En preparación</h2>
+        <p data-text="active" class="readout"></p>
+      </section>
+      <section class="panel">
+        <h2>Calentador</h2>
+        <p data-text="heater"></p>
+        <div class="steps">
+          <button type="button" data-action="cook">Cocinar pastelito</button>
+          <button type="button" data-action="cook">Cocinar empanada</button>
+          <button type="button" data-action="cook">Cocinar arepa</button>
+          <button type="button" data-action="collect">Recoger comida</button>
+        </div>
+        <button type="button" data-action="discardHeat">Descartar calentador</button>
+      </section>
+      <section class="panel">
+        <h2>Bebidas</h2>
+        <div class="steps">
+          <button type="button" data-action="serve">Servir café</button>
+          <button type="button" data-action="serve">Servir jugo</button>
+        </div>
+      </section>
+      <section class="panel wide">
+        <h2>Bandeja</h2>
+        <div class="grid">
+          <div>
+            <p data-text="food" class="readout"></p>
+            <button type="button" data-action="discardFood">Descartar comida</button>
+            <p data-text="foodMessage" class="message"></p>
+          </div>
+          <div>
+            <p data-text="drink" class="readout"></p>
+            <button type="button" data-action="discardDrink">Descartar bebida</button>
+            <p data-text="drinkMessage" class="message"></p>
+          </div>
+        </div>
+        <div class="steps"><button type="button" data-action="deliver" class="primary" aria-describedby="delivery-hint">Entregar</button></div>
+        <p id="delivery-hint" data-text="deliveryHint"></p>
+      </section>
+    </div>
+    <section data-view="finished" class="panel" hidden>
+      <h2>Resultado</h2>
+      <p data-text="result"></p>
+    </section>
+  </main>
+</template>
+
+<script>
+  const orders = { O1: 'Pastelito + café', O2: 'Empanada + jugo' }
+  const form = document.querySelector('#snapshot')
+  const intent = document.querySelector('#intent')
+  const connection = document.querySelector('#connection')
+  const template = document.querySelector('#participant')
+
+  for (const select of form.querySelectorAll('.orders')) {
+    select.add(new Option('Ninguno', ''))
+    for (const [id, pair] of Object.entries(orders)) select.add(new Option(id + ' · ' + pair, id))
+  }
+  for (const select of form.querySelectorAll('.foods')) {
+    select.add(new Option('Vacía', ''))
+    for (const product of ['Pastelito', 'Empanada', 'Arepa']) select.add(new Option(product))
+  }
+
+  let board
+  let snapshot
+
+  function render() {
+    if (!board || board.closed) return
+    const { phase, queued, queueTime, active, activeTime, heater, heatedFood,
+      food, drink, foodMessage, drinkMessage, delivered, abandoned } = snapshot
+    const text = {
+      queue: queued ? [queued, active ? '' : orders[queued], queueTime + ' s'].filter(Boolean).join(' · ') : 'Fila vacía',
+      active: active ? [active, orders[active], activeTime + ' s'].join(' · ') :
+        queued ? 'Toma un pedido para preparar.' : 'Espera al siguiente pedido.',
+      heater: heater ? (heater === 'cooking' ? 'Cocinando · ' : 'Listo · ') + heatedFood : 'Vacío',
+      food: 'Comida · ' + (food || 'Vacía'),
+      drink: 'Bebida · ' + (drink || 'Vacía'),
+      foodMessage,
+      drinkMessage,
+      deliveryHint: !active ? 'Para entregar necesitas una comanda activa.' :
+        !food && !drink ? 'Faltan comida y bebida.' :
+        !food ? 'Falta la comida.' : !drink ? 'Falta la bebida.' : '',
+      result: 'Entregados ' + delivered + ' · Abandonados ' + abandoned,
+    }
+    const enabled = {
+      start: true,
+      take: Boolean(queued && !active),
+      cook: Boolean(active && !heater),
+      collect: Boolean(active && heater === 'ready' && !food),
+      discardHeat: Boolean(active && heater),
+      serve: Boolean(active && !drink),
+      discardFood: Boolean(active && food),
+      discardDrink: Boolean(active && drink),
+      deliver: Boolean(active && food && drink),
+    }
+    for (const node of board.document.querySelectorAll('[data-view]')) node.hidden = node.dataset.view !== phase
+    for (const node of board.document.querySelectorAll('[data-text]')) {
+      const value = text[node.dataset.text]
+      if (node.textContent !== value) node.textContent = value
+    }
+    for (const button of board.document.querySelectorAll('[data-action]')) button.disabled = !enabled[button.dataset.action]
+  }
+
+  function prepare(correction) {
+    const defaults = {
+      phase: correction ? 'running' : 'intro',
+      queued: correction ? '' : 'O1',
+      queueTime: '24',
+      active: correction ? 'O1' : '',
+      activeTime: correction ? '18' : '24',
+      heater: '',
+      heatedFood: '',
+      food: correction ? 'Pastelito' : '',
+      drink: correction ? 'Jugo' : '',
+      foodMessage: '',
+      drinkMessage: '',
+      delivered: '0',
+      abandoned: '0',
+    }
+    for (const [name, value] of Object.entries(defaults)) form.elements.namedItem(name).value = value
+    snapshot = defaults
+    intent.textContent = 'Acción señalada: ninguna.'
+    render()
+  }
+
+  document.querySelector('#open').addEventListener('click', () => {
+    if (board && !board.closed) {
+      board.focus()
+      return
+    }
+    board = window.open('about:blank', 'entre-clases-r0', 'popup')
+    if (!board) {
+      connection.textContent = 'Permite las ventanas emergentes y vuelve a abrir el tablero.'
+      return
+    }
+    const doc = board.document
+    doc.documentElement.lang = 'es'
+    doc.title = 'Entre Clases · Tablero R0'
+    const viewport = doc.createElement('meta')
+    viewport.name = 'viewport'
+    viewport.content = 'width=device-width, initial-scale=1'
+    doc.head.append(
+      viewport,
+      doc.importNode(document.querySelector('link[rel="icon"]'), true),
+      doc.importNode(document.querySelector('#styles'), true),
+    )
+    doc.body.replaceChildren(doc.importNode(template.content, true))
+    for (const button of doc.querySelectorAll('[data-action]')) {
+      button.addEventListener('click', () => {
+        intent.textContent = 'Acción señalada: ' + button.textContent + '.'
+      })
+    }
+    board.addEventListener('pagehide', () => { connection.textContent = 'Tablero cerrado.' }, { once: true })
+    connection.textContent = 'Tablero abierto en una ventana separada.'
+    render()
+  })
+
+  document.querySelector('#free').addEventListener('click', () => prepare(false))
+  document.querySelector('#correction').addEventListener('click', () => prepare(true))
+  form.addEventListener('submit', event => {
+    event.preventDefault()
+    snapshot = Object.fromEntries(new FormData(form))
+    render()
+  })
+  prepare(false)
+</script>
+</body>
+</html>
